@@ -19,7 +19,7 @@ Windows: `build-rpc.ps1` (written, untested).
 Start a worker on each other machine, on its LAN address (never the open internet; the RPC port has no security):
 
 ```sh
-rpc-server --host 192.168.1.20 --port 50052
+ggml-rpc-server --host 192.168.1.20 --port 50052   # the worker binary is `ggml-rpc-server` at commit cd959bae9
 ```
 
 On the main machine, run the model split over them, then measure:
@@ -30,7 +30,7 @@ python3 lanbench.py bench --label mbp+win-wired-27b --out results/run.jsonl --st
   --launch "llama-server -m MODEL.gguf -ngl 99 --rpc 192.168.1.20:50052 --tensor-split 60,40 --port 8080 --no-webui" \
   --url http://127.0.0.1:8080
 python3 lanbench.py killtest --label kill-worker --out results/run.jsonl --url http://127.0.0.1:8080 \
-  --kill-cmd "ssh chira@192.168.1.20 taskkill /F /IM rpc-server.exe" --after-tokens 32
+  --kill-cmd "ssh chira@192.168.1.20 taskkill /F /IM ggml-rpc-server.exe" --after-tokens 32
 python3 lanbench.py compare results/single.jsonl results/run.jsonl      # same greedy text?
 python3 lanbench.py report results/run.jsonl                            # markdown table
 ```
@@ -57,4 +57,4 @@ test window. Netcore's machines are not used (client installation).
 ## Not done
 
 Nothing has been run against a real model or real workers. The Windows build script is untested. Per-hop software cost
-(more stages as extra `rpc-server` processes on one machine) uses the same commands with more `--rpc` entries.
+(more stages as extra `ggml-rpc-server` processes on one machine) uses the same commands with more `--rpc` entries.

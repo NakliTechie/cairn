@@ -11,6 +11,7 @@ git checkout --quiet $Commit
 $flags = @("-DGGML_RPC=ON")
 if ($Backend -eq "cuda") { $flags += "-DGGML_CUDA=ON" }
 cmake -B build @flags
-cmake --build build --config Release -j 4 --target rpc-server llama-server
+# At commit cd959bae9 the RPC worker target is `ggml-rpc-server` (older llama.cpp called it `rpc-server`).
+cmake --build build --config Release -j 4 --target ggml-rpc-server llama-server
 Write-Host "built $Commit ($Backend) in $Dir\build\bin"
-Write-Host "start a worker: $Dir\build\bin\Release\rpc-server.exe --host <this-machine-LAN-ip> --port 50052"
+Write-Host "start a worker: $Dir\build\bin\Release\ggml-rpc-server.exe --host <this-machine-LAN-ip> --port 50052"

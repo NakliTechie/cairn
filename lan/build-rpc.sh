@@ -24,8 +24,10 @@ case "$backend" in
   *) echo "BACKEND must be metal, cuda or cpu" >&2; exit 2 ;;
 esac
 cmake -B build $flags
-cmake --build build --config Release -j 4 --target rpc-server llama-server
+# At commit cd959bae9 the RPC worker target is `ggml-rpc-server` (older llama.cpp called it `rpc-server`);
+# the built binary is build/bin/ggml-rpc-server. If you move COMMIT, re-check the target name.
+cmake --build build --config Release -j 4 --target ggml-rpc-server llama-server
 echo "built $COMMIT ($backend) in $dir/build/bin"
 "$dir/build/bin/llama-server" --version 2>&1 | head -2
 echo "start a worker (this machine; the LAN address, never the open internet):"
-echo "  $dir/build/bin/rpc-server --host <this-machine-LAN-ip> --port 50052"
+echo "  $dir/build/bin/ggml-rpc-server --host <this-machine-LAN-ip> --port 50052"
