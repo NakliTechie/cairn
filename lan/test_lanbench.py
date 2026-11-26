@@ -30,16 +30,18 @@ class Fake(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         n = req["n_predict"]
+        # a replay prompt is [prompt string, id, id, ...]: continue after the replayed tokens, never drop
+        start = len(req["prompt"]) - 1 if isinstance(req["prompt"], list) else 0
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         time.sleep(FIRST_DELAY)
-        for i in range(n):
-            if DROP_AFTER["n"] is not None and i >= DROP_AFTER["n"]:
+        for i in range(start, start + n):
+            if start == 0 and DROP_AFTER["n"] is not None and i >= DROP_AFTER["n"]:
                 self.connection.close()  # the worker died: the stream just stops
                 return
-            last = i == n - 1
-            obj = {"content": f"t{i} ", "stop": last}
+            last = i == start + n - 1
+            obj = {"content": f"t{i} ", "tokens": [100 + i], "stop": last}
             if last:
                 obj["timings"] = {"predicted_n": n}
             self.wfile.write(b"data: " + json.dumps(obj).encode() + b"\n\n")
@@ -131,6 +133,47 @@ class Tests(unittest.TestCase):
             self.assertFalse(rec["completed"])
             self.assertEqual(rec["tokens_total"], 12)
             self.assertEqual(open(marker).read().count("x"), 1)
+
+    def test_sink_and_send_measure_the_bytes_sent(self):
+        import socket as _s
+        with _s.socket() as probe:  # pick a free local port
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        t = threading.Thread(target=lanbench.main, args=(["sink", "--host", "127.0.0.1", "--port", str(port),
+                                                          "--timeout", "20"],), daemon=True)
+        t.start()
+        rep = None
+        for _ in range(100):  # retry until the sink listens; the first connection that succeeds is the send
+            try:
+                rep = lanbench.send_bytes("127.0.0.1", port, 8)
+                break
+            except ConnectionRefusedError:
+                time.sleep(0.05)
+        t.join(timeout=20)
+        self.assertEqual(rep["bytes"], 8 << 20)
+        self.assertGreater(rep["mbps"], 0)
+
+    def test_recover_replays_committed_tokens_on_the_spare(self):
+        DROP_AFTER["n"] = 12  # the primary's stream dies after 12 tokens
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "r.jsonl")
+            rc = lanbench.main(["recover", "--url", self.url, "--spare-url", self.url, "--kill-cmd", "true",
+                                "--after-tokens", "5", "--n-predict", "30", "--prompt-tokens", "20",
+                                "--label", "fake", "--out", out, "--health-wait", "5"])
+            self.assertEqual(rc, 0)
+            rec = lanbench.load(out)[0]
+            self.assertEqual(rec["outcome"], "resumed")
+            self.assertEqual(rec["committed_tokens"], 12)
+            self.assertEqual(rec["tokens_after"], 18)
+            self.assertEqual(rec["results"][0]["text"], "".join(f"t{i} " for i in range(30)))
+            self.assertGreater(rec["mttr_s"], 0)
+
+    def test_proc_bytes_and_processed_tokens(self):
+        v = lanbench.proc_bytes(os.getpid())
+        self.assertTrue(v is None or (isinstance(v[0], int) and isinstance(v[1], int)))
+        res = [{"server_timings": {"prompt_n": 10, "predicted_n": 5}}, {"server_timings": {"prompt_n": 3, "predicted_n": 2}}]
+        self.assertEqual(lanbench.processed_tokens(res), 20)
+        self.assertIsNone(lanbench.processed_tokens([{"server_timings": None}]))
 
     def test_iface_bytes_reads_a_real_interface_or_none(self):
         # loopback exists on macOS (lo0) and Linux (lo); either gives two integers or None, never an exception

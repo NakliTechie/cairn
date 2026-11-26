@@ -3,7 +3,7 @@
 # Usage: ./build-rpc.sh [BUILD_DIR]      env: COMMIT (default below), BACKEND=metal|cuda|cpu (default metal on macOS)
 # macOS and Linux. For Windows use build-rpc.ps1 (untested).
 set -eu
-COMMIT=${COMMIT:-cd959bae9}      # the commit of the Homebrew llama.cpp 0.9.0 (build 12110) on the MacBook Pro
+COMMIT=${COMMIT:-cd959bae9}      # the commit of Homebrew llama.cpp 0.9.0 (build 12110)
 dir=${1:-"$HOME/llama.cpp-rpc"}
 backend=${BACKEND:-$( [ "$(uname)" = Darwin ] && echo metal || echo cpu )}
 
