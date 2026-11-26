@@ -113,8 +113,9 @@ def stream_completion(host, port, prompt, n_predict, timeout=600, on_token=None)
     A dropped connection or an HTTP error does not raise: the dict then has completed=False and error set,
     with the tokens received so far, so a killed worker is a measurement and not a crash.
     """
+    # ignore_eos: always generate n_predict tokens, so a model that stops early on the synthetic prompt still gets timed
     body = json.dumps({"prompt": prompt, "n_predict": n_predict, "temperature": 0.0, "top_k": 1, "seed": SEED,
-                       "stream": True, "cache_prompt": False})
+                       "stream": True, "cache_prompt": False, "ignore_eos": True})
     times, pieces, ids, timings, error = [], [], [], None, None
     t0 = time.perf_counter()
     conn = http.client.HTTPConnection(host, port, timeout=timeout)
